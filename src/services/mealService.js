@@ -4,6 +4,7 @@ import {
   addDoc,
   getDocs,
   deleteDoc,
+  updateDoc,
   doc,
   query,
   orderBy,
@@ -48,4 +49,14 @@ export async function deleteMeal(userId, mealId) {
   await deleteDoc(
     doc(db, 'users', userId, 'meals', mealId)
   );
+}
+
+export async function updateMeal(userId, mealId, meal) {
+  const mealRef = doc(db, 'users', userId, 'meals', mealId);
+
+  await updateDoc(mealRef, {
+    name: meal.name,
+    detail: meal.detail || 'No details added',
+    category: meal.category,
+  });
 }

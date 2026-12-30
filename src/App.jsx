@@ -10,7 +10,8 @@ import {
   ChevronRight,
   Leaf,
   LogOut,
-  Trash2
+  Trash2,
+  Pencil
 } from 'lucide-react';
 
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -20,6 +21,7 @@ import {
   getMeals,
   addMeal as saveMeal,
   deleteMeal as removeMeal,
+  updateMeal as updateSavedMeal,
 } from './services/mealService';
 import './App.css';
 
@@ -33,11 +35,14 @@ function App() {
   const [mealError, setMealError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
+  const [editingMeal, setEditingMeal] = useState(null);
   const [foodName, setFoodName] = useState('');
   const [foodDetail, setFoodDetail] = useState('');
   const [foodCategory, setFoodCategory] = useState('Breakfast');
   const handleDeleteMeal = async (mealId) => {
-  const confirmed = window.confirm('Are you sure you want to delete this meal?');
+  const confirmed = window.confirm(
+    'Are you sure you want to delete this meal?'
+  );
 
   if (!confirmed) return;
 
@@ -51,6 +56,30 @@ function App() {
     console.error('Error deleting meal:', error);
     setMealError('Could not delete meal. Please try again.');
   }
+};
+
+const handleEditMeal = (meal) => {
+  setEditingMeal(meal);
+  setFoodName(meal.name);
+  setFoodDetail(meal.detail || '');
+  setFoodCategory(meal.category || 'Breakfast');
+  setShowForm(true);
+};
+
+const closeMealForm = () => {
+  setShowForm(false);
+  setEditingMeal(null);
+  setFoodName('');
+  setFoodDetail('');
+  setFoodCategory('Breakfast');
+};
+
+const handleAddMeal = () => {
+  setEditingMeal(null);
+  setFoodName('');
+  setFoodDetail('');
+  setFoodCategory('Breakfast');
+  setShowForm(true);
 };
 
   useEffect(() => {
@@ -104,28 +133,47 @@ function App() {
   try {
     setMealError('');
 
-    const newMeal = {
+    const mealData = {
       name: foodName.trim(),
       detail: foodDetail.trim() || 'No details added',
       category: foodCategory,
-      icon: '🍽️',
     };
 
-    const mealId = await saveMeal(user.uid, newMeal);
+    if (editingMeal) {
+      // Update existing meal
+      await updateSavedMeal(user.uid, editingMeal.id, mealData);
 
-    setMeals((previousMeals) => [
-      {
-        ...newMeal,
-        id: mealId,
-        createdAt: new Date(),
-      },
-      ...previousMeals,
-    ]);
+      setMeals((previousMeals) =>
+        previousMeals.map((meal) =>
+          meal.id === editingMeal.id
+            ? { ...meal, ...mealData }
+            : meal
+        )
+      );
+    } else {
+      // Save new meal
+      const mealId = await saveMeal(user.uid, {
+        ...mealData,
+        icon: '🍽️',
+      });
+
+      setMeals((previousMeals) => [
+        {
+          ...mealData,
+          icon: '🍽️',
+          id: mealId,
+          createdAt: new Date(),
+        },
+        ...previousMeals,
+      ]);
+    }
 
     setFoodName('');
     setFoodDetail('');
     setFoodCategory('Breakfast');
+    setEditingMeal(null);
     setShowForm(false);
+
   } catch (error) {
     console.error('Failed to save meal:', error);
     setMealError('Could not save your meal. Please try again.');
@@ -230,7 +278,7 @@ function App() {
 
                 <button
                   className="add-button"
-                  onClick={() => setShowForm(true)}
+                  onClick={handleAddMeal}
                 >
                   <Plus size={19} /> Add meal
                 </button>
@@ -285,6 +333,15 @@ function App() {
   <h3>{meal.name}</h3>
   <p>{meal.detail}</p>
 </div>
+
+<button
+  className="edit-meal-btn"
+  onClick={() => handleEditMeal(meal)}
+  title="Edit meal"
+  aria-label={`Edit ${meal.name}`}
+>
+  <Pencil size={18} />
+</button>
 
 <button
   className="delete-meal-btn"
@@ -343,6 +400,15 @@ function App() {
   <h3>{meal.name}</h3>
   <p>{meal.detail}</p>
 </div>
+
+<button
+  className="edit-meal-btn"
+  onClick={() => handleEditMeal(meal)}
+  title="Edit meal"
+  aria-label={`Edit ${meal.name}`}
+>
+  <Pencil size={18} />
+</button>
 
 <button
   className="delete-meal-btn"
@@ -408,7 +474,7 @@ function App() {
 
         <button
           className="mobile-add"
-          onClick={() => setShowForm(true)}
+          onClick={handleAddMeal}
         >
           <Plus />
         </button>
@@ -425,7 +491,7 @@ function App() {
       {showForm && (
         <div
           className="modal-overlay"
-          onClick={() => setShowForm(false)}
+          onClick={closeMealForm}
         >
           <form
             className="meal-form"
@@ -434,14 +500,18 @@ function App() {
           >
             <div className="form-heading">
               <div>
-                <h2>Add a meal</h2>
-                <p>Record what you ate.</p>
+                <h2>{editingMeal ? 'Edit meal' : 'Add a meal'}</h2>
+                <p>
+                  {editingMeal
+                    ? 'Update your meal details.'
+                    : 'Record what you ate.'}
+                </p>
               </div>
 
               <button
                 type="button"
                 className="close-button"
-                onClick={() => setShowForm(false)}
+                onClick={closeMealForm}
               >
                 ×
               </button>
@@ -474,7 +544,7 @@ function App() {
             </select>
 
             <button type="submit" className="submit-button">
-              Save meal
+              {editingMeal ? 'Update meal' : 'Save meal'}
             </button>
           </form>
         </div>

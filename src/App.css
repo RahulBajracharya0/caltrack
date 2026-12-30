@@ -591,3 +591,18 @@ h1 {
 .delete-meal-btn:hover {
   background: #fff0f0;
 }
+.edit-meal-btn {
+  border: none;
+  background: transparent;
+  color: #4f8b68;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edit-meal-btn:hover {
+  background: #edf6ef;
+}
