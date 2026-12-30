@@ -10,11 +10,17 @@ import {
   ChevronRight,
   Leaf,
   LogOut,
+  Trash2
 } from 'lucide-react';
 
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from './firebase';
 import Auth from './Auth';
+import {
+  getMeals,
+  addMeal as saveMeal,
+  deleteMeal as removeMeal,
+} from './services/mealService';
 import './App.css';
 
 function App() {
@@ -22,29 +28,30 @@ function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState('home');
 
-  const [meals, setMeals] = useState([
-    {
-      id: 1,
-      name: 'Boiled eggs',
-      detail: '2 eggs',
-      category: 'Breakfast',
-      time: '08:30 AM',
-      icon: '🥚',
-    },
-    {
-      id: 2,
-      name: 'Coffee',
-      detail: '1 cup with sugar',
-      category: 'Breakfast',
-      time: '09:00 AM',
-      icon: '☕',
-    },
-  ]);
+  const [meals, setMeals] = useState([]);
+  const [mealsLoading, setMealsLoading] = useState(true);
+  const [mealError, setMealError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
   const [foodName, setFoodName] = useState('');
   const [foodDetail, setFoodDetail] = useState('');
   const [foodCategory, setFoodCategory] = useState('Breakfast');
+  const handleDeleteMeal = async (mealId) => {
+  const confirmed = window.confirm('Are you sure you want to delete this meal?');
+
+  if (!confirmed) return;
+
+  try {
+    await removeMeal(user.uid, mealId);
+
+    setMeals((prevMeals) =>
+      prevMeals.filter((meal) => meal.id !== mealId)
+    );
+  } catch (error) {
+    console.error('Error deleting meal:', error);
+    setMealError('Could not delete meal. Please try again.');
+  }
+};
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -54,31 +61,76 @@ function App() {
 
     return () => unsubscribe();
   }, []);
+      useEffect(() => {
+      if (!user) return;
 
-  const addMeal = (e) => {
-    e.preventDefault();
+      let cancelled = false;
 
-    if (!foodName.trim()) return;
+      async function loadUserMeals() {
+        setMealsLoading(true);
+        setMealError('');
 
-    setMeals([
-      ...meals,
+        try {
+          const savedMeals = await getMeals(user.uid);
+
+          if (!cancelled) {
+            setMeals(savedMeals);
+          }
+        } catch (error) {
+          console.error('Failed to load meals:', error);
+
+          if (!cancelled) {
+            setMealError('Could not load your meals. Please try again.');
+          }
+        } finally {
+          if (!cancelled) {
+            setMealsLoading(false);
+          }
+        }
+      }
+
+      loadUserMeals();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [user]);
+
+  const addMeal = async (e) => {
+  e.preventDefault();
+
+  if (!foodName.trim() || !user) return;
+
+  try {
+    setMealError('');
+
+    const newMeal = {
+      name: foodName.trim(),
+      detail: foodDetail.trim() || 'No details added',
+      category: foodCategory,
+      icon: '🍽️',
+    };
+
+    const mealId = await saveMeal(user.uid, newMeal);
+
+    setMeals((previousMeals) => [
       {
-        id: Date.now(),
-        name: foodName,
-        detail: foodDetail || 'No details added',
-        category: foodCategory,
-        time: new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        icon: '🍽️',
+        ...newMeal,
+        id: mealId,
+        createdAt: new Date(),
       },
+      ...previousMeals,
     ]);
 
     setFoodName('');
     setFoodDetail('');
+    setFoodCategory('Breakfast');
     setShowForm(false);
-  };
+  } catch (error) {
+    console.error('Failed to save meal:', error);
+    setMealError('Could not save your meal. Please try again.');
+  }
+};
 
   const handleLogout = async () => {
     try {
@@ -212,56 +264,114 @@ function App() {
                 </button>
               </div>
 
-              <div className="meal-list">
-                {meals.length === 0 ? (
-                  <div className="empty-state">
-                    <Utensils size={32} />
-                    <h3>No meals recorded yet</h3>
-                    <p>Add your first meal to get started.</p>
-                  </div>
-                ) : (
-                  meals.map((meal) => (
-                    <div className="meal-card" key={meal.id}>
-                      <div className="meal-emoji">{meal.icon}</div>
+              
+<div className="meal-list">
+  {mealsLoading ? (
+    <p>Loading your meals...</p>
+  ) : mealError ? (
+    <p className="auth-error">{mealError}</p>
+  ) : meals.length === 0 ? (
+    <div className="empty-state">
+      <Utensils size={32} />
+      <h3>No meals recorded yet</h3>
+      <p>Add your first meal to get started.</p>
+    </div>
+  ) : (
+    meals.map((meal) => (
+      <div className="meal-card" key={meal.id}>
+        <div className="meal-emoji">{meal.icon}</div>
 
-                      <div className="meal-info">
-                        <h3>{meal.name}</h3>
-                        <p>{meal.detail}</p>
-                      </div>
+        <div className="meal-info">
+  <h3>{meal.name}</h3>
+  <p>{meal.detail}</p>
+</div>
 
-                      <div className="meal-meta">
-                        <span>{meal.category}</span>
-                        <small>{meal.time}</small>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+<button
+  className="delete-meal-btn"
+  onClick={() => handleDeleteMeal(meal.id)}
+  title="Delete meal"
+  aria-label={`Delete ${meal.name}`}
+>
+  <Trash2 size={18} />
+</button>
+
+<div className="meal-meta">
+          <span>{meal.category}</span>
+          <small>
+            {meal.createdAt
+              ? (meal.createdAt.toDate
+                  ? meal.createdAt.toDate()
+                  : new Date(meal.createdAt)
+                ).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : ''}
+          </small>
+        </div>
+      </div>
+    ))
+  )}
+</div>
+
             </>
           )}
 
-          {activeTab === 'meals' && (
+          {activeTab === 'meals' && ( 
             <>
               <h1>My meals</h1>
               <p className="subtitle">All your recorded meals.</p>
 
-              <div className="meal-list">
-                {meals.map((meal) => (
-                  <div className="meal-card" key={meal.id}>
-                    <div className="meal-emoji">{meal.icon}</div>
+              
+<div className="meal-list">
+  {mealsLoading ? (
+    <p>Loading your meals...</p>
+  ) : mealError ? (
+    <p className="auth-error">{mealError}</p>
+  ) : meals.length === 0 ? (
+    <div className="empty-state">
+      <Utensils size={32} />
+      <h3>No meals recorded yet</h3>
+      <p>Add your first meal to get started.</p>
+    </div>
+  ) : (
+    meals.map((meal) => (
+      <div className="meal-card" key={meal.id}>
+        <div className="meal-emoji">{meal.icon}</div>
 
-                    <div className="meal-info">
-                      <h3>{meal.name}</h3>
-                      <p>{meal.detail}</p>
-                    </div>
+        <div className="meal-info">
+  <h3>{meal.name}</h3>
+  <p>{meal.detail}</p>
+</div>
 
-                    <div className="meal-meta">
-                      <span>{meal.category}</span>
-                      <small>{meal.time}</small>
-                    </div>
-                  </div>
-                ))}
-              </div>
+<button
+  className="delete-meal-btn"
+  onClick={() => handleDeleteMeal(meal.id)}
+  title="Delete meal"
+  aria-label={`Delete ${meal.name}`}
+>
+  <Trash2 size={18} />
+</button>
+
+<div className="meal-meta">
+          <span>{meal.category}</span>
+          <small>
+            {meal.createdAt
+              ? (meal.createdAt.toDate
+                  ? meal.createdAt.toDate()
+                  : new Date(meal.createdAt)
+                ).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : ''}
+          </small>
+        </div>
+      </div>
+    ))
+  )}
+</div>
+
             </>
           )}
 
